@@ -170,7 +170,7 @@ for one JSON object on stdout; only the --yes flag approves a change without a t
 	root.AddCommand(a.versionCmd(), a.profileCmd(), a.orgCmd(), a.clusterCmd(),
 		a.sshCmd(), a.kubeconfigCmd(), a.kubectlCmd(), a.portForwardCmd(), a.ansibleCmd(),
 		a.actionCmd(), a.runsCmd(), a.cloneCmd(), a.menuCmd())
-	rejectUnknownSubcommands(root)
+	a.rejectUnknownSubcommands(root)
 	// every error cobra raises before a command runs (unknown flag or command, a bad flag
 	// value, wrong arguments) is a usage error: Execute maps it to exit 2 (a.running is false)
 	a.markRunning(root)
@@ -254,6 +254,26 @@ func (a *App) profile() (config.Profile, error) {
 		return config.Profile{}, usage("profile %q not found in %s (have: %s)", name, st.Path, strings.Join(f.Names(), ", "))
 	}
 	return p, nil
+}
+
+// scopeFlags is " --profile <name>" (and " --org <name>" when one was given) for a command line this
+// tool suggests to the user: with several profiles, as cde-init.sh seeds, a hint without it fails
+// with "--profile is required".
+func (a *App) scopeFlags() string {
+	name := a.opts().Profile
+	if name == "" {
+		if p, err := a.profile(); err == nil {
+			name = p.Name
+		}
+	}
+	var s string
+	if name != "" {
+		s = " --profile " + name
+	}
+	if org := a.opts().Org; org != "" {
+		s += " --org " + org
+	}
+	return s
 }
 
 // client is the AutoGlue client for the selected profile.
@@ -407,16 +427,17 @@ func Main(version, commit string) int {
 // argument that is not one of them. Cobra returns a group's help and exit 0 before it ever
 // validates arguments, so a script calling a subcommand that does not exist would silently
 // do nothing. A group on its own still prints its help.
-func rejectUnknownSubcommands(c *cobra.Command) {
+func (a *App) rejectUnknownSubcommands(c *cobra.Command) {
 	for _, sub := range c.Commands() {
 		if sub.HasSubCommands() && sub.Run == nil && sub.RunE == nil {
-			sub.RunE = func(cmd *cobra.Command, args []string) error {
+			// a.run: under -o json the refusal is still {"error": ...} on stdout, like every other failure
+			sub.RunE = a.run(func(cmd *cobra.Command, args []string) error {
 				if len(args) > 0 {
 					return &ExitError{Code: ExitUsage, Err: fmt.Errorf("unknown command %q for %q", args[0], cmd.CommandPath())}
 				}
 				return cmd.Help()
-			}
+			})
 		}
-		rejectUnknownSubcommands(sub)
+		a.rejectUnknownSubcommands(sub)
 	}
 }

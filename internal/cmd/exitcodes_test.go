@@ -33,7 +33,7 @@ func TestUnknownSubcommandOfAGroupExits2(t *testing.T) {
 	grp := &cobra.Command{Use: "grp"}
 	grp.AddCommand(&cobra.Command{Use: "known", RunE: func(*cobra.Command, []string) error { return nil }})
 	root.AddCommand(grp)
-	rejectUnknownSubcommands(root)
+	a.rejectUnknownSubcommands(root)
 	a.markRunning(root)
 	root.SetArgs([]string{"grp", "nope"})
 	err := root.ExecuteContext(context.Background())
@@ -89,5 +89,17 @@ func TestInterruptDuringARemoteCommandExits130(t *testing.T) {
 				t.Fatalf("an interrupt is reported as a failed connection: %q %q", out, errs)
 			}
 		})
+	}
+}
+
+// A typo in a group command is still answered in JSON when -o json was asked for: stdout used to be
+// empty, so a script parsing it got nothing to parse.
+func TestUnknownSubcommandAnswersInJSON(t *testing.T) {
+	for _, args := range [][]string{{"cluster", "bogus", "-o", "json"}, {"run", "bogus", "-o", "json"}, {"-o", "json", "profile", "nope"}} {
+		code, out, errs := run(t, nil, args...)
+		res := mustJSON(t, out)
+		if code != ExitUsage || res["error"] == nil || !strings.Contains(res["error"].(string), "unknown command") {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, out, errs)
+		}
 	}
 }

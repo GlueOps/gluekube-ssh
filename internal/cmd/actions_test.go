@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -360,5 +361,21 @@ func TestInterruptedWaitStillPrintsTheRun(t *testing.T) {
 	run, _ := res["run"].(map[string]any)
 	if code != 130 || run["id"] != "run-2" || run["status"] != "running" || !strings.Contains(res["error"].(string), "interrupted") {
 		t.Fatalf("exit %d, want 130 with the run in the object: %q %q", code, out, errs)
+	}
+}
+
+// A follow-up command this tool prints must work when copied: with two profiles (what cde-init.sh
+// seeds) one without --profile fails with "--profile is required".
+func TestHintsNameTheProfile(t *testing.T) {
+	e := newEnv(t)
+	e.seed(e.good("nonprod"), e.good("prod"))
+	_, _, errs := e.runIn("", nil, "action", "run", fqdn, "act-reboot", "--profile", "nonprod", "--org", "foobar.example", "--yes")
+	want := "gluekube-ssh run show " + fqdn + " run-"
+	if !strings.Contains(errs, want) || !strings.Contains(errs, "--wait --profile nonprod --org foobar.example") {
+		t.Fatalf("the hint lacks --profile/--org:\n%s", errs)
+	}
+	_, _, errs = e.runIn("", nil, "kubeconfig", fqdn, "--profile", "prod", "--kubeconfig", kubeconfigPath(t), "--local-port", fmt.Sprint(freePort(t)))
+	if !strings.Contains(errs, "port-forward "+fqdn+" --local-port") || !strings.Contains(errs, " --profile prod") {
+		t.Fatalf("the kubeconfig hint lacks --profile:\n%s", errs)
 	}
 }

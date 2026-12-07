@@ -68,7 +68,7 @@ Reach the API server with ` + "`gluekube-ssh port-forward`" + ` or ` + "`gluekub
 			if backup != "" {
 				a.printer().Note("The previous file is kept as %s", backup)
 			}
-			a.printer().Note("Reach the API with: gluekube-ssh port-forward %s --local-port %d", fqdn, f.localPort)
+			a.printer().Note("Reach the API with: gluekube-ssh port-forward %s --local-port %d%s", fqdn, f.localPort, a.scopeFlags())
 			return nil
 		}),
 	}
@@ -111,9 +111,6 @@ If the local port is held by another process, that process is named and stopped 
 			if err != nil {
 				return err
 			}
-			if err := a.ensureLocalPort(f.localPort); err != nil {
-				return err
-			}
 			ctx := cmd.Context()
 			s, err := a.openSession(ctx, fqdn, pick{node: f.node})
 			if err != nil {
@@ -122,6 +119,10 @@ If the local port is held by another process, that process is named and stopped 
 			defer s.Close()
 			data, server, err := a.fetchKubeconfig(ctx, s, f.localPort)
 			if err != nil {
+				return err
+			}
+			// only now: an unknown cluster or a failed fetch must not cost the forward that holds the port
+			if err := a.ensureLocalPort(f.localPort); err != nil {
 				return err
 			}
 			backup, err := a.saveKubeconfig(path, data, needBackup)

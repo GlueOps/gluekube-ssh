@@ -597,7 +597,7 @@ func TestBusyLocalPort(t *testing.T) {
 		e.procs.holders[port] = hs
 		code, out, errs := e.runIn("", nil, args...)
 		if code != 1 || !strings.Contains(errs, "cannot be identified") || !strings.Contains(errs, "--local-port") || mustJSON(t, out)["error"] == nil ||
-			len(e.procs.stoppedPIDs()) != 0 || e.ssh.runCount() != 0 {
+			len(e.procs.stoppedPIDs()) != 0 || len(e.ssh.start) != 0 {
 			t.Fatalf("%s: exit %d %q %q", name, code, out, errs)
 		}
 	}
@@ -609,11 +609,37 @@ func TestBusyLocalPort(t *testing.T) {
 		t.Fatalf("no terminal: exit %d %q", code, errs)
 	}
 	pr := &ui.Script{Answers: []string{"no"}}
-	if code, _, _ := e.runIn("", pr, args...); code != ExitDeclined || len(e.procs.stoppedPIDs()) != 0 || e.ssh.runCount() != 0 {
+	if code, _, _ := e.runIn("", pr, args...); code != ExitDeclined || len(e.procs.stoppedPIDs()) != 0 || len(e.ssh.start) != 0 {
 		t.Fatalf("declined: exit %d", code)
 	}
 	if code, out, errs := e.runIn("", nil, append(args, "--yes")...); code != 0 || fmt.Sprint(e.procs.stoppedPIDs()) != "[777]" {
 		t.Fatalf("--yes: exit %d %q %q stopped %v", code, out, errs, e.procs.stoppedPIDs())
+	}
+}
+
+// A typo in the cluster (or a failed fetch) must come first: it used to stop the process that held the
+// port, then fail with "cluster not found" (`port-forward stpo -y` killed a working forward).
+func TestHolderOfThePortIsOnlyStoppedOnceTheClusterIsKnown(t *testing.T) {
+	e := newEnv(t)
+	e.seed(e.good("p"))
+	ln, err := net.Listen("tcp", "127.0.0.1:0") // the port really is held
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	port := ln.Addr().(*net.TCPAddr).Port
+	e.procs.holders[port] = []forward.Holder{{PID: 777, Comm: "ssh"}}
+	for _, cmd := range []string{"kubectl", "port-forward"} {
+		pr := &ui.Script{}
+		code, _, errs := e.runIn("", pr, cmd, "no.such.cluster.example", "--profile", "p", "--local-port", fmt.Sprint(port), "--detach", "--yes")
+		if code != 1 || len(e.procs.stoppedPIDs()) != 0 || !strings.Contains(errs, "not found") || len(pr.Asked) != 0 {
+			t.Fatalf("%s: exit %d, stopped %v, asked %v: %q", cmd, code, e.procs.stoppedPIDs(), pr.Asked, errs)
+		}
+	}
+	// a fetch that fails does not stop it either
+	e.ssh.onRun = func(sshRun) (int, string, string) { return 255, "", "connection refused" }
+	if code, _, _ := e.runIn("", nil, "kubectl", fqdn, "--profile", "p", "--local-port", fmt.Sprint(port), "--detach", "--yes", "--kubeconfig", kubeconfigPath(t)); code != 1 || len(e.procs.stoppedPIDs()) != 0 {
+		t.Fatalf("failed fetch: exit %d, stopped %v", code, e.procs.stoppedPIDs())
 	}
 }
 
