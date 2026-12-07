@@ -68,7 +68,9 @@ Reach the API server with ` + "`gluekube-ssh port-forward`" + ` or ` + "`gluekub
 			if backup != "" {
 				a.printer().Note("The previous file is kept as %s", backup)
 			}
-			a.printer().Note("Reach the API with: gluekube-ssh port-forward %s --local-port %d%s", fqdn, f.localPort, a.scopeFlags())
+			if !a.inMenu {
+				a.printer().Note("Reach the API with: gluekube-ssh port-forward %s --local-port %d%s", fqdn, f.localPort, a.scopeFlags())
+			}
 			return nil
 		}),
 	}

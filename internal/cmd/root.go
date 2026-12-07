@@ -84,6 +84,9 @@ type App struct {
 	yes bool
 	// running is set once a command's RunE has started: an error before that is a usage error.
 	running bool
+	// inMenu is set on the copy of the App the menu runs an item with: a "next, run this command"
+	// hint is for people at a shell, and is noise on the menu's own screen.
+	inMenu bool
 }
 
 // Options are the resolved global settings (flag > env > default).

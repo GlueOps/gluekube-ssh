@@ -232,6 +232,9 @@ func TestMenuClusterActions(t *testing.T) {
 	if !contains(pr.Asked, `CONFIRM Run action "Upgrade Kubernetes" on cluster `+fqdn+"?") {
 		t.Fatalf("the action was not confirmed: %v", pr.Asked)
 	}
+	if strings.Contains(errs, "Follow it with") {
+		t.Fatalf("a shell hint is shown inside the menu:\n%s", errs)
+	}
 	if !strings.Contains(out, "ID: run-1") || !strings.Contains(out, "Status: ✓ succeeded") {
 		t.Fatalf("run details were not shown:\n%s", out)
 	}
@@ -242,12 +245,13 @@ func TestMenuClusterActions(t *testing.T) {
 	if got := strings.Join(e.data.posts, "|"); got != "POST /clusters/c2/actions/act-dup1/runs org=o2" {
 		t.Fatalf("posts %s", got)
 	}
-	// a run that is still going is followed to its end, not shown once
+	// a run that is still going is shown once and the menu comes back: following it held the screen for
+	// up to 30 minutes with Ctrl-C as the only way out (Refresh in the list looks again)
 	e.data.runBodies["run-2"] = []string{runBody("run-2", "running"), runBody("run-2", "succeeded")}
 	running := "[⏳ running] Reboot nodes - 2026-01-11 11:00 UTC (5m ago)"
 	code, out, errs, pr = e.menu([]string{"foobar.example", fqdn, itemActions, itemView, running, ui.Back, ui.Back, ui.Back, ui.Back, ui.Back}, "--profile", "p")
 	ends(t, code, pr, errs)
-	if e.data.runGets["run-2"] != 2 || !strings.Contains(out, "Status: ✓ succeeded") {
+	if e.data.runGets["run-2"] != 1 || !strings.Contains(out, "Status: ⏳ running") {
 		t.Fatalf("gets %d\n%s", e.data.runGets["run-2"], out)
 	}
 	// a "no" runs nothing
@@ -256,6 +260,9 @@ func TestMenuClusterActions(t *testing.T) {
 	ends(t, code, pr, errs)
 	if len(e.data.posts) != 0 {
 		t.Fatalf("declined, but posted: %v", e.data.posts)
+	}
+	if n := len(asked(pr, "PAUSE")); n != 0 {
+		t.Fatalf("a no to the question holds the screen (%d pauses): the bash menu went straight back", n)
 	}
 }
 
