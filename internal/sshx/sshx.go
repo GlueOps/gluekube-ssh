@@ -26,6 +26,14 @@ var baseOpts = []string{
 	"-o", "LogLevel=ERROR",
 	"-o", "ServerAliveInterval=15",
 	"-o", "ServerAliveCountMax=3",
+	// The user's ~/.ssh/config applies to these connections too, and several of its usual
+	// settings break them: IdentitiesOnly=yes hides the private agent's keys, a ControlMaster
+	// leaves a forward alive behind our back, ForwardAgent=yes would hand the bastion and node
+	// keys to the node. Say what we need; the ProxyCommand repeats these for the bastion hop.
+	"-o", "IdentitiesOnly=no",
+	"-o", "ControlMaster=no",
+	"-o", "ControlPath=none",
+	"-o", "ForwardAgent=no",
 }
 
 // BatchOpts make ssh fail instead of asking for a password or passphrase: use them whenever
