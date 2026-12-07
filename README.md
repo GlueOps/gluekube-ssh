@@ -86,7 +86,7 @@ gluekube-ssh port-forward stop                                                  
   is named and stopped (SIGTERM, then SIGKILL, never sudo) only after a yes; one that cannot be identified
   is an error. `--local-port` picks another port.
 - **The old command line** `--profile P --cluster FQDN --kubectl [--org O]` still works: it is rewritten to
-  `kubectl FQDN --profile P [--org O]`. `--ansible` maps to `ansible`, which lands later. A cluster file
+  `kubectl FQDN --profile P [--org O]`. `--ansible` maps to `ansible`. A cluster file
   of someone else's is now asked about (see above), so a script that relied on silently replacing it needs `--yes`.
 
 ## The Ansible shell
@@ -179,11 +179,18 @@ command that needs it. Esc or Ctrl-C goes back; Ctrl-C while an item runs stops 
   exit codes are unchanged. A failure or a declined confirmation still prints the object, with
   `error` set. Lists are always `[]`, never `null`.
 - Exit codes: 0 done, 1 failed, 2 usage error, 3 declined, 130 interrupted.
-- Read commands (`profile list`, `org list`, `cluster list|show`) change nothing. `profile add` only writes the
+- Read commands (`profile list`, `org list`, `cluster list|show`, `action list`, `run list`, `run show`) change nothing. `profile add` only writes the
   profiles file; `profile remove` asks first.
 - `action run <fqdn> <action> --yes --wait -o json` is how an agent runs a cluster action and learns the result; exit 0
   means the run succeeded. Never pass `--yes` for an action the person did not approve for that cluster.
-- `ssh -o json -- cmd` is how an agent runs something on a node. `kubectl --detach -o json` is how it gets a
+- `ssh -o json -- cmd` is how an agent runs something on a node. The words after `--` are joined with spaces and
+  parsed again by the remote shell, so quote a command with pipes or globs as one argument:
+  `ssh <fqdn> -o json -- 'kubectl get nodes | wc -l'`.
+- `ansible <fqdn> -o json -- <ansible command>` runs one Ansible command in the container and returns its output as
+  one object (`exit_code`, `stdout`, `stderr`); without `--` and without a terminal it reads commands from stdin.
+- `clone <fqdn>` clones or fetches the captain repository (it never changes an existing checkout); `--dir` sets
+  where. `--kubeconfig <path>` on `kubeconfig` and `kubectl` writes somewhere other than `~/.kube/config`
+  (`$KUBECONFIG` is not read). `kubectl --detach -o json` is how it gets a
   working kubeconfig and API access; `port-forward stop` ends it. A command that can replace a file or stop a
   process asks first and needs `--yes` without a terminal: pass it only after the person approved that exact
   file or process.
