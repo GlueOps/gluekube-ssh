@@ -703,17 +703,19 @@ func TestLegacyArgs(t *testing.T) {
 	for name, tc := range map[string]struct {
 		in, want []string
 	}{
-		"kubectl":                        {[]string{"--profile", "nonprod", "--cluster", "a.b", "--kubectl"}, []string{"kubectl", "a.b", "--profile", "nonprod"}},
-		"ansible + org":                  {[]string{"--profile", "p", "--cluster", "a.b", "--ansible", "--org", "o.example"}, []string{"ansible", "a.b", "--profile", "p", "--org", "o.example"}},
-		"= form":                         {[]string{"--profile=p", "--cluster=a.b", "--org=o", "--kubectl"}, []string{"kubectl", "a.b", "--profile", "p", "--org", "o"}},
-		"any order":                      {[]string{"--kubectl", "--cluster", "a.b", "--profile", "p"}, []string{"kubectl", "a.b", "--profile", "p"}},
-		"new flags pass":                 {[]string{"--profile", "p", "--cluster", "a.b", "--kubectl", "--yes", "-o", "json", "--detach"}, []string{"kubectl", "a.b", "--profile", "p", "--yes", "-o", "json", "--detach"}},
-		"not legacy: new form":           {[]string{"kubectl", "a.b", "--profile", "p"}, []string{"kubectl", "a.b", "--profile", "p"}},
-		"not legacy: a command after --": {[]string{"ssh", "a.b", "--", "--kubectl"}, []string{"ssh", "a.b", "--", "--kubectl"}},
-		"not legacy: version":            {[]string{"-o", "json", "version"}, []string{"-o", "json", "version"}},
-		"not legacy: help":               {[]string{"--help"}, []string{"--help"}},
-		"not legacy: profile only":       {[]string{"--profile", "p"}, []string{"--profile", "p"}},
-		"no args":                        nil2(),
+		"kubectl":              {[]string{"--profile", "nonprod", "--cluster", "a.b", "--kubectl"}, []string{"kubectl", "a.b", "--profile", "nonprod"}},
+		"ansible + org":        {[]string{"--profile", "p", "--cluster", "a.b", "--ansible", "--org", "o.example"}, []string{"ansible", "a.b", "--profile", "p", "--org", "o.example"}},
+		"= form":               {[]string{"--profile=p", "--cluster=a.b", "--org=o", "--kubectl"}, []string{"kubectl", "a.b", "--profile", "p", "--org", "o"}},
+		"any order":            {[]string{"--kubectl", "--cluster", "a.b", "--profile", "p"}, []string{"kubectl", "a.b", "--profile", "p"}},
+		"new flags pass":       {[]string{"--profile", "p", "--cluster", "a.b", "--kubectl", "--yes", "-o", "json", "--detach"}, []string{"kubectl", "a.b", "--profile", "p", "--yes", "-o", "json", "--detach"}},
+		"not legacy: new form": {[]string{"kubectl", "a.b", "--profile", "p"}, []string{"kubectl", "a.b", "--profile", "p"}},
+		"not legacy: -o json, then a remote command with --cluster": {[]string{"-o", "json", "ssh", "a.b", "--", "kubectl", "--cluster=foo"}, []string{"-o", "json", "ssh", "a.b", "--", "kubectl", "--cluster=foo"}},
+		"words after -- are the remote command's":                   {[]string{"--profile", "p", "--cluster", "a.b", "--ansible", "--", "--kubectl", "x"}, []string{"ansible", "a.b", "--profile", "p", "--", "--kubectl", "x"}},
+		"not legacy: a command after --":                            {[]string{"ssh", "a.b", "--", "--kubectl"}, []string{"ssh", "a.b", "--", "--kubectl"}},
+		"not legacy: version":                                       {[]string{"-o", "json", "version"}, []string{"-o", "json", "version"}},
+		"not legacy: help":                                          {[]string{"--help"}, []string{"--help"}},
+		"not legacy: profile only":                                  {[]string{"--profile", "p"}, []string{"--profile", "p"}},
+		"no args":                                                   nil2(),
 	} {
 		got, err := legacyArgs(tc.in)
 		if err != nil || strings.Join(got, "\x00") != strings.Join(tc.want, "\x00") {

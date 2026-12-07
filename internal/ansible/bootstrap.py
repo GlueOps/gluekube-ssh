@@ -17,11 +17,19 @@ def print(*args, **kw):  # every message below goes to stderr when quiet, stdout
 home = os.path.expanduser("~")
 endpoint = os.environ["AUTOGLUE_ENDPOINT"]
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    # The API key is a custom header, which urllib would re-send to wherever a 30x points. The Go
+    # client never follows redirects either: an answer other than 2xx is an error.
+    def redirect_request(self, *a, **kw):
+        return None
+
+_opener = urllib.request.build_opener(_NoRedirect)
+
 def api(path):
     req = urllib.request.Request(endpoint + path, headers={
         "X-API-KEY": os.environ["AUTOGLUE_API_KEY"],
         "X-Org-ID": os.environ["AUTOGLUE_ORG_ID"]})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with _opener.open(req, timeout=30) as r:
         return json.load(r)
 
 ssh_dir = os.path.join(home, ".ssh")
