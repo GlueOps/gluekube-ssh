@@ -98,6 +98,9 @@ separately. Use it if a poisoned control socket makes every fork "UNREACHABLE".`
 				if err != nil {
 					return fmt.Errorf("run docker: %w", err)
 				}
+				if ctx.Err() != nil {
+					return ctx.Err() // interrupted: exit 130, not "could not connect"
+				}
 				return ansibleResult(code, hadCommand)
 			}
 			out, errb := &limitBuffer{max: 4 << 20}, &limitBuffer{max: 1 << 20}
@@ -105,6 +108,9 @@ separately. Use it if a poisoned control socket makes every fork "UNREACHABLE".`
 			code, err := a.Docker.Run(ctx, c)
 			if err != nil {
 				return fmt.Errorf("run docker: %w", err)
+			}
+			if ctx.Err() != nil {
+				return ctx.Err() // interrupted: exit 130, not "could not connect"
 			}
 			obj := map[string]any{
 				"cluster": name, "org": res.Org.Name, "image": ansible.Image, "exit_code": code,

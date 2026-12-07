@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -341,5 +342,23 @@ func (e *env) runWait(stdin string, pr ui.Prompter, args ...string) (int, string
 	case <-time.After(10 * time.Second):
 		e.t.Fatalf("%v did not finish in 10s: a wait that never ends", args)
 		return 0, "", ""
+	}
+}
+
+// An interrupted wait must not lose the run: the run was started and goes on server-side, and a
+// script needs its id (it used to get only {"error":"context canceled"}).
+func TestInterruptedWaitStillPrintsTheRun(t *testing.T) {
+	e := newEnv(t)
+	e.seed(e.good("p"))
+	e.data.runBodies["run-2"] = []string{runBody("run-2", "running")} // never ends
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	e.ctx = ctx
+	time.AfterFunc(60*time.Millisecond, cancel)
+	code, out, errs := e.runWait("", nil, "run", "show", fqdn, "run-2", "--profile", "p", "--wait", "-o", "json")
+	res := mustJSON(t, out)
+	run, _ := res["run"].(map[string]any)
+	if code != 130 || run["id"] != "run-2" || run["status"] != "running" || !strings.Contains(res["error"].(string), "interrupted") {
+		t.Fatalf("exit %d, want 130 with the run in the object: %q %q", code, out, errs)
 	}
 }

@@ -85,6 +85,9 @@ command's output passes through. Either way a remote command that fails makes th
 				if err != nil {
 					return fmt.Errorf("run ssh: %w", err)
 				}
+				if ctx.Err() != nil {
+					return ctx.Err() // interrupted: exit 130, not "could not connect"
+				}
 				return sshResult(code, len(remote) > 0)
 			}
 
@@ -93,6 +96,9 @@ command's output passes through. Either way a remote command that fails makes th
 			code, err := a.Runner.Run(ctx, c)
 			if err != nil {
 				return fmt.Errorf("run ssh: %w", err)
+			}
+			if ctx.Err() != nil {
+				return ctx.Err() // interrupted: exit 130, not "could not connect"
 			}
 			res := map[string]any{
 				"cluster": s.res.Cluster.Name, "org": s.res.Org.Name, "node": s.target(), "role": s.role(),

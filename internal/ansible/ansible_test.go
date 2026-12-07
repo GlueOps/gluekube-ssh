@@ -244,7 +244,7 @@ func TestDockerArgs(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(args, "\n")
-	for _, want := range []string{"run\n-i\n--rm\n--hostname\ngluekube-ansible\n--tmpfs\n/home/ansible/.ssh:rw,mode=0700,uid=1000,gid=1000\n-w\n/home/ansible\n"} {
+	for _, want := range []string{"run\n-i\n--rm\n--init\n--hostname\ngluekube-ansible\n--tmpfs\n/home/ansible/.ssh:rw,mode=0700,uid=1000,gid=1000\n-w\n/home/ansible\n"} {
 		if !strings.HasPrefix(joined, want) {
 			t.Fatalf("argv starts:\n%s", joined[:200])
 		}
@@ -274,7 +274,7 @@ func TestDockerArgs(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined = strings.Join(args, "\n")
-	if !strings.HasPrefix(joined, "run\n-i\n-t\n--rm\n") || !strings.Contains(joined, "\n-v\n/workspaces/proj:/work\n-w\n/work\n") {
+	if !strings.HasPrefix(joined, "run\n-i\n-t\n--rm\n--init\n") || !strings.Contains(joined, "\n-v\n/workspaces/proj:/work\n-w\n/work\n") {
 		t.Fatalf("argv:\n%s", joined[:300])
 	}
 	if e := envArgs(args); e["GLUEKUBE_WORK_MOUNTED"] != "1" || e["GLUEKUBE_BANNER"] != "none" {

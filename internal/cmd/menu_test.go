@@ -8,10 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	"context"
 	"github.com/glueops/gluekube-ssh/internal/config"
 	"github.com/glueops/gluekube-ssh/internal/forward"
 	"github.com/glueops/gluekube-ssh/internal/kube"
 	"github.com/glueops/gluekube-ssh/internal/ui"
+	"os/signal"
+	"syscall"
+	"time"
 )
 
 const (
@@ -417,4 +421,34 @@ func TestMenuPassesTheSelectionToItsCommands(t *testing.T) {
 	if got := strings.Join(m.global(true), " "); got != "--profile nonprod --org acme.example" {
 		t.Fatalf("%q", got)
 	}
+}
+
+// One Ctrl-C during an item ends that item and nothing else. Main's context is cancelled by the same
+// SIGINT, and every list the menu loads afterwards used to inherit it: the next screen failed and the
+// menu exited 1. This sends a real SIGINT to the test process the way a terminal does.
+func TestMenuSurvivesCtrlCDuringAnItem(t *testing.T) {
+	e := menuEnv(t)
+	mainCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // as Main
+	defer stop()
+	e.ctx = mainCtx
+	e.ssh.onRun = func(sshRun) (int, string, string) {
+		if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+			t.Error(err)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for mainCtx.Err() == nil && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		return 130, "", ""
+	}
+	port := fmt.Sprint(freePort(t))
+	code, _, errs, pr := e.menu([]string{
+		"foobar.example", fqdn, itemSSH,
+		bastionLabel,                       // Ctrl-C ends this session
+		ui.Back, ui.Back, ui.Back, ui.Back, // server list, cluster menu, then the cluster and org lists, which need a live context
+	}, "--profile", "p", "--local-port", port)
+	if mainCtx.Err() == nil {
+		t.Fatal("the test did not cancel Main's context: it proves nothing")
+	}
+	ends(t, code, pr, errs)
 }

@@ -172,6 +172,7 @@ func fakeAutoGlue(t *testing.T, d *fakeData) *httptest.Server {
 // env is a temp profiles file, a fake API and a fake ssh; runIn runs the CLI against them.
 type env struct {
 	t        *testing.T
+	ctx      context.Context // nil: Background; a test cancels it like Ctrl-C does
 	path     string
 	api      *httptest.Server
 	data     *fakeData
@@ -224,7 +225,11 @@ func (e *env) good(name string) config.Profile {
 
 func (e *env) runIn(stdin string, pr ui.Prompter, args ...string) (int, string, string) {
 	e.t.Helper()
-	return runWith(e.t, func(a *App) {
+	ctx := e.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return runWithCtx(e.t, ctx, func(a *App) {
 		a.ConfigPath = e.path
 		a.In = strings.NewReader(stdin)
 		a.Runner = e.ssh

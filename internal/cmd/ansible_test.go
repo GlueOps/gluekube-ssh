@@ -47,7 +47,7 @@ func TestAnsibleShellStartsTheContainer(t *testing.T) {
 	}
 	r := e.docker.runs[0]
 	j := strings.Join(r.Args, "\n")
-	if !strings.HasPrefix(j, "run\n-i\n-t\n--rm\n--hostname\ngluekube-ansible\n--tmpfs\n/home/ansible/.ssh:rw,mode=0700,uid=1000,gid=1000\n-v\n/workspaces/proj:/work\n-w\n/work\n") {
+	if !strings.HasPrefix(j, "run\n-i\n-t\n--rm\n--init\n--hostname\ngluekube-ansible\n--tmpfs\n/home/ansible/.ssh:rw,mode=0700,uid=1000,gid=1000\n-v\n/workspaces/proj:/work\n-w\n/work\n") {
 		t.Fatalf("argv:\n%s", j[:300])
 	}
 	if tail := r.Args[len(r.Args)-4:]; tail[0] != ansible.Image || tail[1] != "python3" {

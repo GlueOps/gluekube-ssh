@@ -25,13 +25,19 @@ func (noTerminal) Interactive() bool                        { return false }
 // stdout and stderr. Without a setup the prompter is "no terminal".
 func runWith(t *testing.T, setup func(*App), args ...string) (int, string, string) {
 	t.Helper()
+	return runWithCtx(t, context.Background(), setup, args...)
+}
+
+// runWithCtx runs the command under ctx: a test cancels it the way Ctrl-C cancels Main's context.
+func runWithCtx(t *testing.T, ctx context.Context, setup func(*App), args ...string) (int, string, string) {
+	t.Helper()
 	var out, errb bytes.Buffer
 	a := NewApp("v0.0.0-test", "abc123", &out, &errb)
 	a.Prompt = noTerminal{}
 	if setup != nil {
 		setup(a)
 	}
-	code := a.Execute(context.Background(), args)
+	code := a.Execute(ctx, args)
 	return code, out.String(), errb.String()
 }
 

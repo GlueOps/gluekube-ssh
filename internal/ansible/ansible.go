@@ -247,7 +247,9 @@ func (s *Spec) DockerArgs(r Run) ([]string, error) {
 	if r.TTY {
 		args = append(args, "-t")
 	}
-	args = append(args, "--rm", "--hostname", "gluekube-ansible",
+	// --init: without it bash is PID 1 in the container and ignores SIGINT/SIGTERM, so a Ctrl-C
+	// kills the docker client after its grace period but leaves the command running on the cluster.
+	args = append(args, "--rm", "--init", "--hostname", "gluekube-ansible",
 		"--tmpfs", "/home/ansible/.ssh:rw,mode=0700,uid=1000,gid=1000")
 	workdir, mounted := "/home/ansible", "0"
 	if r.WorkDir != "" {

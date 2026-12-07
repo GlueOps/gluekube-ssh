@@ -94,7 +94,12 @@ It needs a terminal; scripts and agents use the commands.`,
 				}
 				m.profile, m.fixed = p.Name, true
 			}
-			return m.run(cmd.Context())
+			// Main's context is cancelled by Ctrl-C. The menu must not be: Ctrl-C during an item
+			// stops only the item (itemContext), and every list the menu loads afterwards still
+			// needs a live context. SIGTERM still ends the whole menu.
+			ctx, stop := signal.NotifyContext(context.WithoutCancel(cmd.Context()), syscall.SIGTERM)
+			defer stop()
+			return m.run(ctx)
 		}),
 	}
 	c.Flags().IntVar(&localPort, "local-port", forward.RemotePort, "local port of the forwards and kubeconfigs the menu makes")
