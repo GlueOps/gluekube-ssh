@@ -3,7 +3,7 @@ module github.com/glueops/gluekube-ssh
 go 1.26.11
 
 require (
-	github.com/charmbracelet/bubbles v1.0.1
+	github.com/charmbracelet/bubbles/v2 v2.2.1
 	github.com/charmbracelet/huh v1.0.1
 	github.com/charmbracelet/lipgloss v1.1.1
 	github.com/muesli/termenv v0.16.0
