@@ -162,6 +162,10 @@ func TestMenuQuickConnectKubeconfigAndAnsible(t *testing.T) {
 		ui.Back, ui.Back, ui.Back,
 	}, "--profile", "p", "--local-port", fmt.Sprint(port))
 	ends(t, code, pr, errs)
+	// the menu has its own items for these: the commands' "run this next" hints are noise there
+	if strings.Contains(errs, "Reach the API with") || strings.Contains(errs, "Stop it with") {
+		t.Fatalf("a command line hint shows inside the menu:\n%s", errs)
+	}
 
 	cfg, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), ".kube", "config"))
 	if err != nil || !kube.Ours(cfg) || !strings.Contains(string(cfg), fmt.Sprintf("https://127.0.0.1:%d", port)) {
@@ -198,6 +202,9 @@ func TestMenuPortForwardStartsShowsAndStops(t *testing.T) {
 		ui.Back, ui.Back, ui.Back,
 	}, "--profile", "p", "--local-port", fmt.Sprint(port))
 	ends(t, code, pr, errs)
+	if strings.Contains(errs, "Stop it with") {
+		t.Fatalf("a command line hint shows inside the menu:\n%s", errs)
+	}
 
 	var active []string
 	for _, q := range asked(pr, "CHOOSE") {
@@ -458,4 +465,34 @@ func TestMenuSurvivesCtrlCDuringAnItem(t *testing.T) {
 		t.Fatal("the test did not cancel Main's context: it proves nothing")
 	}
 	ends(t, code, pr, errs)
+}
+
+// Ctrl-C while the menu loads a list (organisations, clusters, ...) stops the load at once, as it does
+// an item. The load used to run on the menu's own context, which Ctrl-C does not cancel: it waited out
+// the API's timeout.
+func TestMenuCtrlCStopsAListLoad(t *testing.T) {
+	e := menuEnv(t)
+	e.data.hang = make(chan struct{})
+	defer close(e.data.hang)
+	mainCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // as Main
+	defer stop()
+	e.ctx = mainCtx
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+	}()
+	done := make(chan struct{})
+	var errs string
+	go func() {
+		defer close(done)
+		_, _, errs, _ = e.menu([]string{ui.Back}, "--profile", "p")
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Ctrl-C did not stop the list load")
+	}
+	if !strings.Contains(errs, "interrupted") {
+		t.Fatalf("stderr: %q", errs)
+	}
 }

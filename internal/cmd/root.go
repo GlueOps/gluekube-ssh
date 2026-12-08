@@ -264,11 +264,6 @@ func (a *App) profile() (config.Profile, error) {
 // with "--profile is required".
 func (a *App) scopeFlags() string {
 	name := a.opts().Profile
-	if name == "" {
-		if p, err := a.profile(); err == nil {
-			name = p.Name
-		}
-	}
 	var s string
 	if name != "" {
 		s = " --profile " + name
@@ -443,4 +438,25 @@ func (a *App) rejectUnknownSubcommands(c *cobra.Command) {
 		}
 		a.rejectUnknownSubcommands(sub)
 	}
+}
+
+// interrupted is the end of a command that was cancelled (Ctrl-C, SIGTERM) while a child ran: nil if
+// it was not. With -o json and an object to show (what was gathered so far), the object is printed
+// with error "interrupted"; either way the exit status is 130.
+func (a *App) interrupted(ctx context.Context, obj map[string]any) error {
+	if ctx.Err() == nil {
+		return nil
+	}
+	return a.interruptedWith(ctx.Err(), obj, "interrupted")
+}
+
+func (a *App) interruptedWith(err error, obj map[string]any, msg string) error {
+	if obj == nil || a.opts().Output != "json" {
+		return err
+	}
+	obj["error"] = msg
+	if werr := a.writeJSON(obj); werr != nil {
+		return werr
+	}
+	return &ExitError{Code: 130, Err: err, Silent: true}
 }

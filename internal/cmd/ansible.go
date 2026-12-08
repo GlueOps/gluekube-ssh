@@ -98,8 +98,8 @@ separately. Use it if a poisoned control socket makes every fork "UNREACHABLE".`
 				if err != nil {
 					return fmt.Errorf("run docker: %w", err)
 				}
-				if ctx.Err() != nil {
-					return ctx.Err() // interrupted: exit 130, not "could not connect"
+				if err := a.interrupted(ctx, nil); err != nil {
+					return err
 				}
 				return ansibleResult(code, hadCommand)
 			}
@@ -109,12 +109,12 @@ separately. Use it if a poisoned control socket makes every fork "UNREACHABLE".`
 			if err != nil {
 				return fmt.Errorf("run docker: %w", err)
 			}
-			if ctx.Err() != nil {
-				return ctx.Err() // interrupted: exit 130, not "could not connect"
-			}
 			obj := map[string]any{
 				"cluster": name, "org": res.Org.Name, "image": ansible.Image, "exit_code": code,
 				"stdout": out.String(), "stderr": errb.String(), "truncated": out.truncated || errb.truncated, "error": "",
+			}
+			if err := a.interrupted(ctx, obj); err != nil {
+				return err
 			}
 			failure := ansibleResult(code, true)
 			if failure != nil {

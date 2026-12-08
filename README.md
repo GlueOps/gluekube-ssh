@@ -72,7 +72,7 @@ gluekube-ssh port-forward stop                                                  
   login shell the shell's own exit status is not a failure.
 - **kubeconfig / kubectl.** `/etc/kubernetes/admin.conf` is read from a master and its server set to
   `https://127.0.0.1:<--local-port, default 6443>`. Text that is not a kubeconfig is never written; the
-  write is atomic, mode 0600. A file at the target that this tool did not write is replaced only after a yes
+  write is atomic, mode 0600. `$KUBECONFIG` is not read (see `--kubeconfig`). A file at the target that this tool did not write is replaced only after a yes
   (`--yes` without a terminal), and a copy is kept as `config.bak-<time>`; a file it wrote itself is
   replaced without asking.
 - **Forwards.** The foreground forward ends with Ctrl+C / SIGTERM, which is success (exit 0); it has no JSON
@@ -228,6 +228,7 @@ the config file is written 0600; API failures report the HTTP status).
   dropped from the inventory instead of failing the cluster.
 - `git status` is read properly: a checkout that is both ahead and behind (`[ahead 1, behind 2]`) was reported as up to
   date by the bash pattern; it is not any more.
+- The menu's run view shows the run once; choose Refresh to look again (bash refreshed it on its own).
 - `action run --wait` and `run show --wait` replace watching the detail screen refresh; a failed run is exit 1.
 - API failures in the actions and runs calls name the status and the API's message (bash showed "Unknown error").
 - The user's ssh-agent is not used and not wiped: keys live in a private agent for one command.

@@ -148,7 +148,11 @@ If the local port is held by another process, that process is named and stopped 
 					"kubeconfig": path, "server": server, "local_port": e.LocalPort, "pid": e.PID, "log": e.Log, "backup": backup,
 				})
 			}
-			a.printer().Success("Port forward running (pid %d): localhost:%d -> %s:%d. Stop it with: gluekube-ssh port-forward stop", e.PID, e.LocalPort, e.Node, forward.RemotePort)
+			stopHint := ""
+			if !a.inMenu {
+				stopHint = ". Stop it with: gluekube-ssh port-forward stop"
+			}
+			a.printer().Success("Port forward running (pid %d): localhost:%d -> %s:%d%s", e.PID, e.LocalPort, e.Node, forward.RemotePort, stopHint)
 			return nil
 		}),
 	}

@@ -268,8 +268,8 @@ func (a *App) fetchKubeconfig(ctx context.Context, s *session, port int) (data [
 	if err != nil {
 		return nil, "", fmt.Errorf("run ssh: %w", err)
 	}
-	if ctx.Err() != nil {
-		return nil, "", ctx.Err() // interrupted: exit 130, not "could not connect"
+	if err := a.interrupted(ctx, nil); err != nil {
+		return nil, "", err
 	}
 	if code != 0 {
 		return nil, "", fmt.Errorf("fetch the kubeconfig from %s: ssh exited %d: %s", s.target(), code, tail(errb.String()))

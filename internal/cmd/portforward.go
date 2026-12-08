@@ -59,7 +59,11 @@ A local port held by another process is handled as in ` + "`gluekube-ssh kubectl
 					"local_port": e.LocalPort, "pid": e.PID, "log": e.Log,
 				})
 			}
-			a.printer().Success("Port forward running (pid %d): localhost:%d -> %s:%d. Stop it with: gluekube-ssh port-forward stop", e.PID, e.LocalPort, e.Node, forward.RemotePort)
+			stopHint := ""
+			if !a.inMenu {
+				stopHint = ". Stop it with: gluekube-ssh port-forward stop"
+			}
+			a.printer().Success("Port forward running (pid %d): localhost:%d -> %s:%d%s", e.PID, e.LocalPort, e.Node, forward.RemotePort, stopHint)
 			return nil
 		}),
 	}

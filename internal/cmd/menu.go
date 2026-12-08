@@ -161,11 +161,17 @@ func (m *menu) item(ctx context.Context, withOrg bool, args ...string) int {
 // query runs the -o json form of a command and decodes what it printed. Nothing reaches the screen:
 // on failure the error is what the command said.
 func (m *menu) query(ctx context.Context, out any, withOrg bool, args ...string) error {
+	// Ctrl-C stops the load (as it does an item) and not the menu
+	ictx, stop := itemContext(ctx)
+	defer stop()
 	var stdout, stderr bytes.Buffer
 	c := m.a.child()
 	c.Out, c.Err, c.In = &stdout, &stderr, strings.NewReader("")
-	rc := c.Execute(ctx, append(append(append([]string(nil), args...), "-o", "json"), m.global(withOrg)...))
+	rc := c.Execute(ictx, append(append(append([]string(nil), args...), "-o", "json"), m.global(withOrg)...))
 	if rc != 0 {
+		if ictx.Err() != nil {
+			return errors.New("interrupted")
+		}
 		// the command answered {"error": ...} on stdout: that is the message, without the progress
 		// lines ("Resolving cluster ...") that share stderr with it
 		var failed struct {

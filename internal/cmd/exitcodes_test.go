@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -69,6 +70,8 @@ func TestInterruptDuringARemoteCommandExits130(t *testing.T) {
 		{"ssh", []string{"ssh", fqdn, "--profile", "p", "--", "sleep", "60"}, func(e *env) *fakeSSH { return e.ssh }},
 		{"ssh json", []string{"ssh", fqdn, "--profile", "p", "-o", "json", "--", "sleep", "60"}, func(e *env) *fakeSSH { return e.ssh }},
 		{"ansible", []string{"ansible", fqdn, "--profile", "p", "--", "sleep", "60"}, func(e *env) *fakeSSH { return e.docker }},
+		{"ansible json", []string{"ansible", fqdn, "--profile", "p", "-o", "json", "--", "sleep", "60"}, func(e *env) *fakeSSH { return e.docker }},
+		{"kubeconfig", []string{"kubeconfig", fqdn, "--profile", "p", "--kubeconfig", filepath.Join(t.TempDir(), "kc")}, func(e *env) *fakeSSH { return e.ssh }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)
@@ -79,11 +82,18 @@ func TestInterruptDuringARemoteCommandExits130(t *testing.T) {
 			// the only Run is the command itself: Ctrl-C arrives while it runs, and the child ends by signal
 			tc.fake(e).onRun = func(sshRun) (int, string, string) {
 				cancel()
-				return 255, "", ""
+				return 255, "partial output", ""
 			}
 			code, out, errs := e.runWait("", nil, tc.args...)
 			if code != 130 {
 				t.Fatalf("exit %d, want 130: %q %q", code, out, errs)
+			}
+			if strings.HasSuffix(tc.name, "json") {
+				// a script still gets what the command had printed, and why it stopped
+				res := mustJSON(t, out)
+				if res["error"] != "interrupted" || res["stdout"] != "partial output" || res["cluster"] == nil {
+					t.Fatalf("interrupted -o json answered %q, want the object with error \"interrupted\" and the partial stdout", out)
+				}
 			}
 			if strings.Contains(errs+out, "could not connect") || strings.Contains(errs+out, "bastion reachable") {
 				t.Fatalf("an interrupt is reported as a failed connection: %q %q", out, errs)
