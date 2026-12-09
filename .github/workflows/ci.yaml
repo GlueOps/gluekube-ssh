@@ -44,3 +44,6 @@ jobs:
 
       - name: go test
         run: go test -race ./...
+
+      - name: menu on a real terminal
+        run: CGO_ENABLED=0 go build -o bin/gluekube-ssh . && python3 hack/menu-pty-test.py

@@ -24,6 +24,10 @@ func legacyArgs(args []string) ([]string, error) {
 	var rest []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		if a == "--" { // what follows is a remote command's own words, not ours
+			rest = append(rest, args[i:]...)
+			break
+		}
 		name, val, hasVal := strings.Cut(a, "=")
 		switch name {
 		case "--cluster", "--profile", "--org":

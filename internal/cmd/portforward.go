@@ -36,15 +36,16 @@ A local port held by another process is handled as in ` + "`gluekube-ssh kubectl
 			if json && !f.detach {
 				return usage("a foreground forward has no JSON form: add --detach for -o json")
 			}
-			if err := a.ensureLocalPort(f.localPort); err != nil {
-				return err
-			}
 			ctx := cmd.Context()
 			s, err := a.openSession(ctx, fqdn, pick{node: f.node})
 			if err != nil {
 				return err
 			}
 			defer s.Close()
+			// only now: a typo in the cluster must not cost the forward that holds the port
+			if err := a.ensureLocalPort(f.localPort); err != nil {
+				return err
+			}
 			if !f.detach {
 				return a.runForward(ctx, s, f.localPort)
 			}
@@ -58,7 +59,11 @@ A local port held by another process is handled as in ` + "`gluekube-ssh kubectl
 					"local_port": e.LocalPort, "pid": e.PID, "log": e.Log,
 				})
 			}
-			a.printer().Success("Port forward running (pid %d): localhost:%d -> %s:%d. Stop it with: gluekube-ssh port-forward stop", e.PID, e.LocalPort, e.Node, forward.RemotePort)
+			stopHint := ""
+			if !a.inMenu {
+				stopHint = ". Stop it with: gluekube-ssh port-forward stop"
+			}
+			a.printer().Success("Port forward running (pid %d): localhost:%d -> %s:%d%s", e.PID, e.LocalPort, e.Node, forward.RemotePort, stopHint)
 			return nil
 		}),
 	}

@@ -8,10 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	"context"
 	"github.com/glueops/gluekube-ssh/internal/config"
 	"github.com/glueops/gluekube-ssh/internal/forward"
 	"github.com/glueops/gluekube-ssh/internal/kube"
 	"github.com/glueops/gluekube-ssh/internal/ui"
+	"os/signal"
+	"syscall"
+	"time"
 )
 
 const (
@@ -158,6 +162,10 @@ func TestMenuQuickConnectKubeconfigAndAnsible(t *testing.T) {
 		ui.Back, ui.Back, ui.Back,
 	}, "--profile", "p", "--local-port", fmt.Sprint(port))
 	ends(t, code, pr, errs)
+	// the menu has its own items for these: the commands' "run this next" hints are noise there
+	if strings.Contains(errs, "Reach the API with") || strings.Contains(errs, "Stop it with") {
+		t.Fatalf("a command line hint shows inside the menu:\n%s", errs)
+	}
 
 	cfg, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), ".kube", "config"))
 	if err != nil || !kube.Ours(cfg) || !strings.Contains(string(cfg), fmt.Sprintf("https://127.0.0.1:%d", port)) {
@@ -194,6 +202,9 @@ func TestMenuPortForwardStartsShowsAndStops(t *testing.T) {
 		ui.Back, ui.Back, ui.Back,
 	}, "--profile", "p", "--local-port", fmt.Sprint(port))
 	ends(t, code, pr, errs)
+	if strings.Contains(errs, "Stop it with") {
+		t.Fatalf("a command line hint shows inside the menu:\n%s", errs)
+	}
 
 	var active []string
 	for _, q := range asked(pr, "CHOOSE") {
@@ -228,6 +239,9 @@ func TestMenuClusterActions(t *testing.T) {
 	if !contains(pr.Asked, `CONFIRM Run action "Upgrade Kubernetes" on cluster `+fqdn+"?") {
 		t.Fatalf("the action was not confirmed: %v", pr.Asked)
 	}
+	if strings.Contains(errs, "Follow it with") {
+		t.Fatalf("a shell hint is shown inside the menu:\n%s", errs)
+	}
 	if !strings.Contains(out, "ID: run-1") || !strings.Contains(out, "Status: ✓ succeeded") {
 		t.Fatalf("run details were not shown:\n%s", out)
 	}
@@ -238,12 +252,13 @@ func TestMenuClusterActions(t *testing.T) {
 	if got := strings.Join(e.data.posts, "|"); got != "POST /clusters/c2/actions/act-dup1/runs org=o2" {
 		t.Fatalf("posts %s", got)
 	}
-	// a run that is still going is followed to its end, not shown once
+	// a run that is still going is shown once and the menu comes back: following it held the screen for
+	// up to 30 minutes with Ctrl-C as the only way out (Refresh in the list looks again)
 	e.data.runBodies["run-2"] = []string{runBody("run-2", "running"), runBody("run-2", "succeeded")}
 	running := "[⏳ running] Reboot nodes - 2026-01-11 11:00 UTC (5m ago)"
 	code, out, errs, pr = e.menu([]string{"foobar.example", fqdn, itemActions, itemView, running, ui.Back, ui.Back, ui.Back, ui.Back, ui.Back}, "--profile", "p")
 	ends(t, code, pr, errs)
-	if e.data.runGets["run-2"] != 2 || !strings.Contains(out, "Status: ✓ succeeded") {
+	if e.data.runGets["run-2"] != 1 || !strings.Contains(out, "Status: ⏳ running") {
 		t.Fatalf("gets %d\n%s", e.data.runGets["run-2"], out)
 	}
 	// a "no" runs nothing
@@ -252,6 +267,9 @@ func TestMenuClusterActions(t *testing.T) {
 	ends(t, code, pr, errs)
 	if len(e.data.posts) != 0 {
 		t.Fatalf("declined, but posted: %v", e.data.posts)
+	}
+	if n := len(asked(pr, "PAUSE")); n != 0 {
+		t.Fatalf("a no to the question holds the screen (%d pauses): the bash menu went straight back", n)
 	}
 }
 
@@ -416,5 +434,65 @@ func TestMenuPassesTheSelectionToItsCommands(t *testing.T) {
 	}
 	if got := strings.Join(m.global(true), " "); got != "--profile nonprod --org acme.example" {
 		t.Fatalf("%q", got)
+	}
+}
+
+// One Ctrl-C during an item ends that item and nothing else. Main's context is cancelled by the same
+// SIGINT, and every list the menu loads afterwards used to inherit it: the next screen failed and the
+// menu exited 1. This sends a real SIGINT to the test process the way a terminal does.
+func TestMenuSurvivesCtrlCDuringAnItem(t *testing.T) {
+	e := menuEnv(t)
+	mainCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // as Main
+	defer stop()
+	e.ctx = mainCtx
+	e.ssh.onRun = func(sshRun) (int, string, string) {
+		if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+			t.Error(err)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for mainCtx.Err() == nil && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		return 130, "", ""
+	}
+	port := fmt.Sprint(freePort(t))
+	code, _, errs, pr := e.menu([]string{
+		"foobar.example", fqdn, itemSSH,
+		bastionLabel,                       // Ctrl-C ends this session
+		ui.Back, ui.Back, ui.Back, ui.Back, // server list, cluster menu, then the cluster and org lists, which need a live context
+	}, "--profile", "p", "--local-port", port)
+	if mainCtx.Err() == nil {
+		t.Fatal("the test did not cancel Main's context: it proves nothing")
+	}
+	ends(t, code, pr, errs)
+}
+
+// Ctrl-C while the menu loads a list (organisations, clusters, ...) stops the load at once, as it does
+// an item. The load used to run on the menu's own context, which Ctrl-C does not cancel: it waited out
+// the API's timeout.
+func TestMenuCtrlCStopsAListLoad(t *testing.T) {
+	e := menuEnv(t)
+	e.data.hang = make(chan struct{})
+	defer close(e.data.hang)
+	mainCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // as Main
+	defer stop()
+	e.ctx = mainCtx
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+	}()
+	done := make(chan struct{})
+	var errs string
+	go func() {
+		defer close(done)
+		_, _, errs, _ = e.menu([]string{ui.Back}, "--profile", "p")
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Ctrl-C did not stop the list load")
+	}
+	if !strings.Contains(errs, "interrupted") {
+		t.Fatalf("stderr: %q", errs)
 	}
 }

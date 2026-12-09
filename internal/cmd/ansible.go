@@ -98,6 +98,9 @@ separately. Use it if a poisoned control socket makes every fork "UNREACHABLE".`
 				if err != nil {
 					return fmt.Errorf("run docker: %w", err)
 				}
+				if err := a.interrupted(ctx, nil); err != nil {
+					return err
+				}
 				return ansibleResult(code, hadCommand)
 			}
 			out, errb := &limitBuffer{max: 4 << 20}, &limitBuffer{max: 1 << 20}
@@ -109,6 +112,9 @@ separately. Use it if a poisoned control socket makes every fork "UNREACHABLE".`
 			obj := map[string]any{
 				"cluster": name, "org": res.Org.Name, "image": ansible.Image, "exit_code": code,
 				"stdout": out.String(), "stderr": errb.String(), "truncated": out.truncated || errb.truncated, "error": "",
+			}
+			if err := a.interrupted(ctx, obj); err != nil {
+				return err
 			}
 			failure := ansibleResult(code, true)
 			if failure != nil {

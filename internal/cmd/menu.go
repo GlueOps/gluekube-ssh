@@ -94,7 +94,12 @@ It needs a terminal; scripts and agents use the commands.`,
 				}
 				m.profile, m.fixed = p.Name, true
 			}
-			return m.run(cmd.Context())
+			// Main's context is cancelled by Ctrl-C. The menu must not be: Ctrl-C during an item
+			// stops only the item (itemContext), and every list the menu loads afterwards still
+			// needs a live context. SIGTERM still ends the whole menu.
+			ctx, stop := signal.NotifyContext(context.WithoutCancel(cmd.Context()), syscall.SIGTERM)
+			defer stop()
+			return m.run(ctx)
 		}),
 	}
 	c.Flags().IntVar(&localPort, "local-port", forward.RemotePort, "local port of the forwards and kubeconfigs the menu makes")
@@ -148,18 +153,37 @@ func (m *menu) global(withOrg bool) []string {
 func (m *menu) item(ctx context.Context, withOrg bool, args ...string) int {
 	ictx, stop := itemContext(ctx)
 	defer stop()
-	return m.a.child().Execute(ictx, append(append([]string(nil), args...), m.global(withOrg)...))
+	c := m.a.child()
+	c.inMenu = true
+	return c.Execute(ictx, append(append([]string(nil), args...), m.global(withOrg)...))
 }
 
 // query runs the -o json form of a command and decodes what it printed. Nothing reaches the screen:
 // on failure the error is what the command said.
 func (m *menu) query(ctx context.Context, out any, withOrg bool, args ...string) error {
+	// Ctrl-C stops the load (as it does an item) and not the menu
+	ictx, stop := itemContext(ctx)
+	defer stop()
 	var stdout, stderr bytes.Buffer
 	c := m.a.child()
 	c.Out, c.Err, c.In = &stdout, &stderr, strings.NewReader("")
-	rc := c.Execute(ctx, append(append(append([]string(nil), args...), "-o", "json"), m.global(withOrg)...))
+	rc := c.Execute(ictx, append(append(append([]string(nil), args...), "-o", "json"), m.global(withOrg)...))
 	if rc != 0 {
-		msg := strings.TrimSpace(strings.ReplaceAll(tail(stderr.String()), "❌ ", ""))
+		if ictx.Err() != nil {
+			return errors.New("interrupted")
+		}
+		// the command answered {"error": ...} on stdout: that is the message, without the progress
+		// lines ("Resolving cluster ...") that share stderr with it
+		var failed struct {
+			Error string `json:"error"`
+		}
+		msg := ""
+		if json.Unmarshal(stdout.Bytes(), &failed) == nil {
+			msg = strings.TrimSpace(failed.Error)
+		}
+		if msg == "" {
+			msg = strings.TrimSpace(strings.ReplaceAll(tail(stderr.String()), "❌ ", ""))
+		}
 		if msg == "" {
 			msg = fmt.Sprintf("%s failed (exit %d)", args[0], rc)
 		}
@@ -727,8 +751,9 @@ func (m *menu) trigger(ctx context.Context, name string) {
 			return
 		}
 		// the command asks "Run action ... on cluster ...?" itself, then queues the run
-		m.item(ctx, true, "action", "run", name, by[choice].ID)
-		m.pause()
+		if m.item(ctx, true, "action", "run", name, by[choice].ID) != ExitDeclined {
+			m.pause() // a "no" to the question goes straight back, as in the bash menu
+		}
 	}
 }
 
@@ -763,8 +788,9 @@ func (m *menu) view(ctx context.Context, name string) {
 		if choice == itemRefresh {
 			continue
 		}
-		// --wait follows a run that is still going (Ctrl-C returns here) and shows a finished one at once
-		m.item(ctx, true, "run", "show", name, by[choice].ID, "--wait")
+		// Shown once: --wait here held the screen for up to 30 minutes with nothing but status changes,
+		// and Ctrl-C was the only way out. Refresh (in the list) looks again.
+		m.item(ctx, true, "run", "show", name, by[choice].ID)
 		m.pause()
 	}
 }

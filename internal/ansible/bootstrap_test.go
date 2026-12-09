@@ -25,6 +25,8 @@ type mockAPI struct {
 	reqs []string
 	fail map[string]bool
 	srv  *httptest.Server
+	// redirectTo, when set, answers every request with a 302 to that server
+	redirectTo string
 }
 
 func newMockAPI(t *testing.T, fail ...string) *mockAPI {
@@ -42,6 +44,10 @@ func newMockAPIAt(t *testing.T, addr string, fail ...string) *mockAPI {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		sub := re.FindStringSubmatch(r.URL.Path)
+		if m.redirectTo != "" {
+			http.Redirect(w, r, m.redirectTo+r.URL.RequestURI(), http.StatusFound)
+			return
+		}
 		m.reqs = append(m.reqs, fmt.Sprintf("%s?%s key=%s org=%s", r.URL.Path, r.URL.RawQuery, r.Header.Get("X-API-KEY"), r.Header.Get("X-Org-ID")))
 		if sub == nil || r.URL.Query().Get("reveal") != "true" {
 			http.NotFound(w, r)
@@ -276,5 +282,23 @@ func TestNoBannerSwitchedOffByDefault(t *testing.T) {
 	res := runBootstrap(t, shellCluster, Options{NoMux: true}, Run{}, newMockAPI(t), "true\n")
 	if res.code != 0 || !strings.Contains(res.stdout, "Type exit to leave.") || res.stderr != "" {
 		t.Fatalf("exit %d %q %q", res.code, res.stdout, res.stderr)
+	}
+}
+
+// The API key is a custom header and urllib re-sends custom headers to wherever a 30x points. The
+// Go client never follows a redirect; neither may the bootstrap (it was inherited from the bash script).
+func TestBootstrapDoesNotFollowRedirectsWithTheAPIKey(t *testing.T) {
+	elsewhere := newMockAPI(t)
+	api := newMockAPI(t)
+	api.redirectTo = elsewhere.srv.URL
+	res := runBootstrap(t, shellCluster, Options{}, Run{}, api, "echo SHELL-STARTED\n")
+	elsewhere.mu.Lock()
+	got := append([]string(nil), elsewhere.reqs...)
+	elsewhere.mu.Unlock()
+	if len(got) != 0 {
+		t.Fatalf("the key was sent to the redirect target: %v", got)
+	}
+	if res.code == 0 || strings.Contains(res.stdout, "SHELL-STARTED") {
+		t.Fatalf("keys came from a redirect: exit %d\n%s", res.code, res.stdout)
 	}
 }

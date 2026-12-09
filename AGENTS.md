@@ -38,7 +38,7 @@ conventions before inventing new ones. README has the command table and the port
 
 - `internal/ansible`: the Ansible shell. `Build` makes the inventory/ssh config/key list from a cluster (and
   refuses hostile input), `Spec.DockerArgs` the `docker run` argv, `bootstrap.py` (embedded) runs in the container.
-  `Image` is the pin (by hand; `ansible image` prints it, and the VM image build in GlueOps/codespaces reads that).
+  `Image` is the pin (by hand; `ansible image` prints it, and GlueOps/codespaces' `developer-setup.sh` reads it to pre-pull the image once the swap to this binary has landed).
   `bootstrap.py` is the bash script's, plus `GLUEKUBE_BANNER=none`; its tests run it with python3 + bash against a
   mock API (`bootstrap_test.go`), and `realimage_test.go` boots the real image (`GLUEKUBE_TEST_DOCKER=1`).
 

@@ -61,7 +61,7 @@ func TestNodeArgsReachTheNodeThroughAProxyCommand(t *testing.T) {
 	if idx(args, "-A") >= 0 || idx(args, "-o ForwardAgent=yes") >= 0 {
 		t.Fatalf("agent forwarding: %v", args)
 	}
-	if got := proxyOf(t, args); got != "ProxyCommand=ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -W %h:%p cluster@10.0.0.1" {
+	if got := proxyOf(t, args); got != "ProxyCommand=ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o IdentitiesOnly=no -o ControlMaster=no -o ControlPath=none -o ForwardAgent=no -W %h:%p cluster@10.0.0.1" {
 		t.Fatalf("proxy: %s", got)
 	}
 	for _, a := range args {
@@ -377,4 +377,20 @@ func mustArgs(t *testing.T, tg Target, opts, remote []string) []string {
 		t.Fatal(err)
 	}
 	return a
+}
+
+// A user's ~/.ssh/config must not be able to break a connection: IdentitiesOnly yes hides the private
+// agent's keys, ControlMaster leaves a forward alive behind us, ForwardAgent yes hands the bastion
+// and node keys to the node. Each override is on the node hop and on the bastion hop inside it.
+func TestUserSSHConfigCannotOverrideTheEssentials(t *testing.T) {
+	args, err := Args(Target{Agent: "/run/user/1000/gluekube-agent-1/a.sock", Bastion: "10.0.0.1", Node: "10.0.0.2"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(args, " ")
+	for _, o := range []string{"IdentitiesOnly=no", "ControlMaster=no", "ControlPath=none", "ForwardAgent=no"} {
+		if n := strings.Count(joined, o); n != 2 {
+			t.Errorf("%s appears %d times, want 2 (outer + proxy): %v", o, n, args)
+		}
+	}
 }

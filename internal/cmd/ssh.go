@@ -38,6 +38,9 @@ first master unless --node <hostname> names another; --bastion goes to the basti
 The cluster's SSH keys are fetched from AutoGlue into a private agent that lives as long as this
 command: your own ssh-agent is neither used nor changed, and nothing is forwarded to the bastion.
 
+The words after -- are joined with spaces and parsed again by the remote shell: quote a command with
+pipes or globs as one argument ('kubectl get nodes | wc -l').
+
 With -o json a command after -- is required: its output is captured and printed as one object
 {cluster, org, node, role, exit_code, stdout, stderr, truncated, error}. In text form the remote
 command's output passes through. Either way a remote command that fails makes this one exit 1
@@ -85,6 +88,9 @@ command's output passes through. Either way a remote command that fails makes th
 				if err != nil {
 					return fmt.Errorf("run ssh: %w", err)
 				}
+				if err := a.interrupted(ctx, nil); err != nil {
+					return err
+				}
 				return sshResult(code, len(remote) > 0)
 			}
 
@@ -98,6 +104,9 @@ command's output passes through. Either way a remote command that fails makes th
 				"cluster": s.res.Cluster.Name, "org": s.res.Org.Name, "node": s.target(), "role": s.role(),
 				"exit_code": code, "stdout": out.String(), "stderr": errb.String(),
 				"truncated": out.truncated || errb.truncated, "error": "",
+			}
+			if err := a.interrupted(ctx, res); err != nil {
+				return err
 			}
 			failure := sshResult(code, true)
 			if failure != nil {

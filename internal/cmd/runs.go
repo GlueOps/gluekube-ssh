@@ -216,7 +216,11 @@ func runFailure(r autoglue.Run) error {
 // 130 when interrupted. With -o json it prints one object, the failure in "error".
 func (a *App) reportRun(base map[string]any, run autoglue.Run, waitErr error) error {
 	if errors.Is(waitErr, context.Canceled) {
-		return waitErr
+		// The run was started and goes on without us: a script needs its id (its status is the last one seen).
+		if run.ID != "" {
+			base["run"] = runView(run)
+		}
+		return a.interruptedWith(waitErr, base, "interrupted: the run continues on the server")
 	}
 	failure := waitErr
 	if failure == nil {

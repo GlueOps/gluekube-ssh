@@ -231,7 +231,9 @@ it waits for the end and exits 1 unless the run succeeded. -o json prints
 					return a.writeJSON(base)
 				}
 				a.printer().Success("Cluster run created: %s (%s)", run.ID, run.Status)
-				a.printer().Note("Follow it with: gluekube-ssh run show %s %s --wait", fqdn, run.ID)
+				if !a.inMenu {
+					a.printer().Note("Follow it with: gluekube-ssh run show %s %s --wait%s", fqdn, run.ID, a.scopeFlags())
+				}
 				return nil
 			}
 			final, werr := a.pollRun(ctx, cl, res.Org.ID, res.Cluster.ID, run, w.timeout)

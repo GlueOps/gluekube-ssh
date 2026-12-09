@@ -38,6 +38,7 @@ type fakeData struct {
 	runs       string                // /clusters/c2/runs answer
 	runBodies  map[string][]string   // run id -> its detail answers, one per call (the last repeats)
 	runGets    map[string]int        // run id -> detail calls
+	hang       chan struct{}         // when set, /orgs waits for it to close or the client to give up
 }
 
 // fakeAnswer is an HTTP answer.
@@ -107,6 +108,14 @@ func fakeAutoGlue(t *testing.T, d *fakeData) *httptest.Server {
 		case r.URL.Path == "/me":
 			_, _ = w.Write([]byte(`{"id":"u1"}`))
 		case r.URL.Path == "/orgs":
+			if d.hang != nil {
+				mu.Unlock()
+				select {
+				case <-d.hang:
+				case <-r.Context().Done():
+				}
+				mu.Lock()
+			}
 			_, _ = w.Write([]byte(d.orgs))
 		case r.URL.Path == "/clusters":
 			if body, ok := d.clusters[r.Header.Get("X-Org-ID")]; ok {
@@ -172,6 +181,7 @@ func fakeAutoGlue(t *testing.T, d *fakeData) *httptest.Server {
 // env is a temp profiles file, a fake API and a fake ssh; runIn runs the CLI against them.
 type env struct {
 	t        *testing.T
+	ctx      context.Context // nil: Background; a test cancels it like Ctrl-C does
 	path     string
 	api      *httptest.Server
 	data     *fakeData
@@ -224,7 +234,11 @@ func (e *env) good(name string) config.Profile {
 
 func (e *env) runIn(stdin string, pr ui.Prompter, args ...string) (int, string, string) {
 	e.t.Helper()
-	return runWith(e.t, func(a *App) {
+	ctx := e.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return runWithCtx(e.t, ctx, func(a *App) {
 		a.ConfigPath = e.path
 		a.In = strings.NewReader(stdin)
 		a.Runner = e.ssh
