@@ -5,7 +5,7 @@ go 1.26.11
 require (
 	github.com/charmbracelet/bubbles v1.0.1
 	github.com/charmbracelet/huh v1.0.1
-	github.com/charmbracelet/lipgloss v1.1.1
+	github.com/charmbracelet/lipgloss/v2 v2.1.0
 	github.com/muesli/termenv v0.16.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
