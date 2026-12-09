@@ -1,0 +1,12 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "packageRules": [
+    {
+      "description": "Charm v2 (bubbles, bubbletea, huh, lipgloss) is a coordinated rewrite of the terminal UI. The menu depends on huh's current behaviour (see internal/ui/prompt.go), so hold the major bumps until we move them together in one PR. Minor and patch updates still come through.",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["github.com/charmbracelet/**"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    }
+  ]
+}
